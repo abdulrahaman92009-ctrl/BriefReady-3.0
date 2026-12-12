@@ -44,19 +44,21 @@ app.config.update(
 # GROQ CONFIGURATION
 # ==================================================
 
+
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 
 # Default text model
 GROQ_MODEL = os.environ.get(
     "GROQ_MODEL",
-    "llama-3.3-70b-versatile"
+    "openai/gpt-oss-120b"
 ).strip()
 
 # Separate model for image understanding
 GROQ_VISION_MODEL = os.environ.get(
     "GROQ_VISION_MODEL",
-    "meta-llama/llama-4-scout-17b-16e-instruct"
+    "qwen/qwen3.8-27b"
 ).strip()
+
 
 GROQ_API_URL = (
     "https://api.groq.com/openai/v1/chat/completions"
