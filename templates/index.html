@@ -1,1 +1,59 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}"><meta name="theme-color" content="#091329">
+  <title>BriefReady 3.0 — Turn vague requests into clear plans</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/upgrade.css') }}">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><div class="mark">B</div><div><b>BriefReady</b><small>AI PROJECT CLARITY · 3.0</small></div></div>
+    <button class="new" id="newProject">＋ &nbsp; New analysis</button>
+    <div class="label">WORKSPACE</div>
+    <button class="nav active" data-page="analyzer">◈ &nbsp; Brief analyzer</button>
+    <button class="nav" data-page="assistant">✧ &nbsp; AI workspace</button>
+    <button class="nav admin-nav hidden" data-page="admin" id="adminNav">▦ &nbsp; Admin analytics</button>
+    <div class="recent"><div class="label">RECENT PROJECTS</div><button id="refreshProjects">↻</button></div>
+    <div class="history" id="history"><span>Sign in to sync your work across sessions.</span></div>
+    <div class="side-bottom"><div class="profile"><div class="avatar">BR</div><div><b id="profileName">Guest workspace</b><small id="profileStatus">Private browser session</small></div><i></i></div>
+      <button id="accountButton">♙ &nbsp; Sign in / Create account</button><button id="themeToggle">◐ &nbsp; Switch appearance</button>
+    </div>
+  </aside>
+  <main>
+    <header><button class="menu" id="menuButton">☰</button><div class="crumb">Workspace <span>/</span> <b id="crumbTitle">Brief analyzer</b></div><div class="secure">● &nbsp; Private workspace</div><button class="collapse" id="collapseButton">◧</button></header>
+    <section class="page active" id="page-analyzer">
+      <div class="hero"><div><div class="eyebrow" id="greeting">WELCOME TO BRIEFREADY 3.0</div><h1>Make every brief<br><span>crystal clear.</span></h1><p>Turn client requests into clear, evidence-backed project plans. Find what is confirmed, unclear, vague, and still missing.</p></div><div class="orb hero-orb"><img src="{{ url_for('static', filename='images/briefready-hero.png') }}" alt="AI assistant reviewing a project brief"></div></div>
+      <div class="heading"><div><h2>Project brief analyzer</h2><p>Paste a client request or upload a document to begin.</p></div><small>GROQ AI · EVIDENCE-BASED REVIEW</small></div>
+      <div class="panel input-panel"><div class="panel-head"><div><b>Client request</b><small>Keep the original wording — BriefReady will identify evidence and gaps.</small></div><span id="charCount">0 / 100,000</span></div>
+        <input class="title" id="projectTitle" maxlength="120" placeholder="Project name (e.g. E-commerce website)">
+        <textarea id="sourceText" maxlength="100000" placeholder="Paste the client's email, message, or project description here…"></textarea>
+        <div class="file-row"><label>＋ Attach document or reference image <input type="file" id="sourceFile" accept=".txt,.md,.eml,.pdf,.docx,.png,.jpg,.jpeg,.webp"><small id="fileName">TXT, MD, EML, PDF, DOCX, PNG, JPG, WEBP</small></label><button class="mic-btn" id="analyzeMic" type="button" title="Dictate into request">🎙 Dictate</button></div>
+        <div class="submit-row"><small>AI findings are suggestions. Confirm scope with the client.</small><button id="analyzeButton">✦ Analyze request</button></div>
+      </div>
+      <div id="results" class="hidden">
+        <div class="heading result-heading"><div><h2>Analysis results</h2><p id="analysisSummary">Your brief review is ready.</p></div><button class="outline" id="copyQuestions">Copy client questions</button></div>
+        <div class="metrics"><div><small>CONFIRMED</small><strong id="confirmedCount">0</strong><p>Explicitly stated</p></div><div><small>NEEDS CLARITY</small><strong id="unclearCount">0</strong><p>Ambiguous details</p></div><div><small>OPEN DECISIONS</small><strong id="missingCount">0</strong><p>Not specified yet</p></div></div>
+        <div class="columns">
+          <article class="panel"><h3><span class="status-dot green"></span> Confirmed requirements</h3><div id="confirmedList"></div></article>
+          <article class="panel"><h3><span class="status-dot amber"></span> Unclear requirements</h3><div id="unclearList"></div></article>
+          <article class="panel"><h3><span class="status-dot pink"></span> Vague wording</h3><div id="vagueList"></div></article>
+        </div>
+        <div class="bottom-grid"><article class="panel"><h3>Missing decisions</h3><div id="missingList"></div></article><article class="panel"><h3>Questions for the client <button id="downloadQuestions">Download .txt</button></h3><div id="questionsList"></div></article></div>
+        <div class="panel brief-editor"><div class="panel-head"><div><b>Editable project brief</b><small>Only confirmed facts belong in agreed scope. Unknown details stay marked To be confirmed.</small></div><span>EDITABLE</span></div><textarea id="editableBrief" aria-label="Editable project brief"></textarea><div class="actions"><small id="saveState"></small><button class="outline" id="saveBrief">Save brief</button><button class="outline" id="exportTxt">Export TXT</button><button class="outline" id="exportPdf">Export PDF</button></div></div>
+      </div>
+    </section>
+    <section class="page" id="page-assistant"><div class="assistant-grid"><div><div class="eyebrow">YOUR PROJECT THINKING PARTNER</div><h1>Ask. Explore.<br><span>Build clearly.</span></h1><p>Get detailed help with project planning, requirements, client communication, development, and more.</p><div class="notice"><b>✦ Groq-powered AI workspace</b><small>Ask follow-up questions, attach a reference image, or use voice dictation. Answers may take time for longer requests.</small></div></div>
+      <div class="panel chat"><div class="chat-head"><div class="chat-mark">✦</div><div><b>BriefReady AI</b><small id="modelLabel">AI assistant · checking connection…</small></div><button id="clearChat">Clear chat</button></div><div class="messages" id="messages"><div class="welcome"><h3>What would you like to work on?</h3><p>Start with a question or choose a suggestion.</p><button class="suggest">Review a vague client request and identify its gaps.</button><button class="suggest">Help me write clear acceptance criteria.</button><button class="suggest">Explain a technical concept step by step.</button></div></div>
+      <div class="compose"><textarea id="chatInput" placeholder="Message BriefReady AI…" rows="2"></textarea><div><label>＋ Image <input type="file" id="chatImage" accept="image/png,image/jpeg,image/webp"></label><button id="chatMic" type="button">🎙 Dictate</button><button id="send">↑</button></div><small id="chatStatus">Enter to send · Shift + Enter for a new line</small></div></div></div></section>
+    <section class="page" id="page-admin"><div class="heading"><div><div class="eyebrow">ADMINISTRATOR ONLY</div><h2>Usage & member analytics</h2><p>Aggregated account and feature activity. Client brief contents are not shown here.</p></div><button class="outline" id="refreshAdmin">Refresh</button></div><div class="admin-metrics" id="adminMetrics"></div><div class="panel"><h3>Feature activity</h3><div id="featureStats"></div></div><div class="panel admin-table"><h3>Recent member accounts</h3><div id="memberRows"></div></div></section>
+    <footer>BRIEFREADY 3.0 <span>Clear scope. Better delivery. Fewer surprises.</span></footer>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="modal hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle"><div class="modal-card"><button class="modal-close" id="closeAuth">×</button><div class="eyebrow">BRIEFREADY ACCOUNT</div><h2 id="authTitle">Welcome back</h2><p id="authDescription">Sign in to sync your projects and access your workspace.</p><div class="auth-tabs"><button class="selected" data-auth-mode="login">Sign in</button><button data-auth-mode="register">Create account</button></div><form id="authForm"><label id="nameWrap" class="hidden">Your name<input id="authName" autocomplete="name"></label><label id="adminCodeWrap" class="hidden">Administrator setup code<input id="adminCode" type="password" autocomplete="off"></label><label>Email address<input id="authEmail" type="email" autocomplete="email" required></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" minlength="10" required></label><small id="authHint">Use at least 10 characters.</small><button class="primary-btn" type="submit" id="authSubmit">Sign in</button><div id="authError" role="alert"></div></form></div></div>
+<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body></html>
