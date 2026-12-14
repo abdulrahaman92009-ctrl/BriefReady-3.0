@@ -3,6 +3,8 @@ import os
 import re
 import json
 import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import secrets
 import mimetypes
 import base64
@@ -25,6 +27,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 DB = Path(os.environ.get("DB_PATH", str(DATA / "briefready.sqlite3")))
 DB.parent.mkdir(parents=True, exist_ok=True)
 
@@ -69,41 +72,39 @@ GROQ_API_URL = (
 # DATABASE
 # ==================================================
 
+class PostgresCompatConnection:
+    """Adapter retaining the app's qmark SQL placeholders on PostgreSQL."""
+    def __init__(self, connection):
+        self.connection = connection
+    def execute(self, sql, params=()):
+        return self.connection.execute(sql.replace("?", "%s"), params)
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        return self.connection.__exit__(exc_type, exc, tb)
+
 def connect():
+    if DATABASE_URL:
+        return PostgresCompatConnection(psycopg.connect(DATABASE_URL, row_factory=dict_row))
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
 
-
 def init_db():
     with connect() as c:
-        c.execute("""
-            CREATE TABLE IF NOT EXISTS projects (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                owner TEXT,
-                title TEXT,
-                source TEXT,
-                analysis TEXT,
-                created TEXT
-            )
-        """)
-        c.execute("""CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            display_name TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'member',
-            created TEXT NOT NULL,
-            last_login TEXT
-        )""")
-        c.execute("""CREATE TABLE IF NOT EXISTS usage_events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            actor TEXT NOT NULL,
-            event TEXT NOT NULL,
-            created TEXT NOT NULL
-        )""")
-        c.execute("CREATE INDEX IF NOT EXISTS idx_usage_created ON usage_events(created)")
-
+        if DATABASE_URL:
+            c.execute("CREATE TABLE IF NOT EXISTS projects (id BIGSERIAL PRIMARY KEY, owner TEXT NOT NULL, title TEXT, source TEXT, analysis TEXT, created TEXT NOT NULL)")
+            c.execute("CREATE TABLE IF NOT EXISTS users (id BIGSERIAL PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member','admin')), created TEXT NOT NULL, last_login TEXT)")
+            c.execute("CREATE TABLE IF NOT EXISTS usage_events (id BIGSERIAL PRIMARY KEY, actor TEXT NOT NULL, event TEXT NOT NULL, created TEXT NOT NULL)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_usage_created ON usage_events(created)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_projects_owner_id ON projects(owner, id DESC)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_usage_actor_created ON usage_events(actor, created)")
+        else:
+            c.execute("CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT, title TEXT, source TEXT, analysis TEXT, created TEXT)")
+            c.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', created TEXT NOT NULL, last_login TEXT)")
+            c.execute("CREATE TABLE IF NOT EXISTS usage_events (id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, event TEXT NOT NULL, created TEXT NOT NULL)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_usage_created ON usage_events(created)")
 
 # ==================================================
 # SESSION AND SECURITY
@@ -905,7 +906,7 @@ def analyze():
             INSERT INTO projects(
                 owner, title, source, analysis, created
             )
-            VALUES(?,?,?,?,?)
+            VALUES(?,?,?,?,?) RETURNING id
             """,
             (
                 owner(),
@@ -916,7 +917,7 @@ def analyze():
             )
         )
 
-        result["project_id"] = cur.lastrowid
+        result["project_id"] = cur.fetchone()["id"]
 
     return jsonify(
         source=source,
@@ -1270,12 +1271,12 @@ def auth_register():
     now = datetime.utcnow().isoformat() + "Z"
     try:
         with connect() as c:
-            cur = c.execute("INSERT INTO users(email,password_hash,display_name,role,created,last_login) VALUES(?,?,?,?,?,?)",
+            cur = c.execute("INSERT INTO users(email,password_hash,display_name,role,created,last_login) VALUES(?,?,?,?,?,?) RETURNING id",
                             (email, generate_password_hash(password), name, role, now, now))
-            uid = cur.lastrowid
+            uid = cur.fetchone()["id"]
             if old_owner:
                 c.execute("UPDATE projects SET owner=? WHERE owner=?", ("user:" + str(uid), old_owner))
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, psycopg.errors.UniqueViolation):
         return jsonify(error="An account with this email already exists. Please sign in."), 409
     session["user_id"] = uid
     session["display_name"] = name
@@ -1343,8 +1344,10 @@ def admin_overview():
         active_7d = c.execute("SELECT COUNT(DISTINCT actor) n FROM usage_events WHERE actor LIKE 'user:%' AND created >= ?", ((datetime.utcnow() - timedelta(days=7)).isoformat() + "Z",)).fetchone()["n"]
         recent = c.execute("SELECT email,display_name,role,created,last_login FROM users ORDER BY id DESC LIMIT 20").fetchall()
         events = c.execute("SELECT event,COUNT(*) n FROM usage_events GROUP BY event ORDER BY n DESC").fetchall()
+        daily = c.execute("SELECT LEFT(created,10) AS day, COUNT(*) AS total FROM usage_events WHERE created >= ? GROUP BY LEFT(created,10) ORDER BY day", ((datetime.utcnow() - timedelta(days=13)).date().isoformat() + "T00:00:00Z",)).fetchall()
     return jsonify(members=members, admins=admins, projects=projects, analyses=analyses, chats=chats,
-                   active_7d=active_7d, recent_members=[dict(x) for x in recent], features=[dict(x) for x in events])
+                   active_7d=active_7d, recent_members=[dict(x) for x in recent], features=[dict(x) for x in events],
+                   daily_activity=[dict(x) for x in daily])
 
 
 # ==================================================
